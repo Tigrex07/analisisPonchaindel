@@ -41,7 +41,6 @@ class VistaConfiguracion(ctk.CTkFrame):
         top_frame = ctk.CTkFrame(frame, fg_color="transparent")
         top_frame.pack(fill="x", padx=10, pady=10)
 
-        # Buscador superior para áreas y sindicalización
         self.entry_buscar_areas = ctk.CTkEntry(top_frame, placeholder_text="Buscar docente por nombre o ID...", width=300)
         self.entry_buscar_areas.pack(side="left", padx=(0, 10))
         self.entry_buscar_areas.bind("<KeyRelease>", self.cargar_tabla_maestros_cfg)
@@ -52,7 +51,6 @@ class VistaConfiguracion(ctk.CTkFrame):
         main_cont = ctk.CTkFrame(frame, fg_color="transparent")
         main_cont.pack(fill="both", expand=True, padx=10, pady=(0, 10))
 
-        # Tabla maestros (usando nombres reales)
         tabla_frame = ctk.CTkFrame(main_cont)
         tabla_frame.pack(side="left", fill="both", expand=True, padx=(0, 10))
 
@@ -73,22 +71,43 @@ class VistaConfiguracion(ctk.CTkFrame):
         scroll.pack(side="right", fill="y")
         self.tabla_maestros_cfg.pack(side="left", fill="both", expand=True)
 
-        # Panel derecho: Edición rápida
-        edit_frame = ctk.CTkFrame(main_cont, width=280)
+        # Panel derecho: Edición rápida con Interruptores independientes
+        edit_frame = ctk.CTkFrame(main_cont, width=300)
         edit_frame.pack(side="right", fill="both", expand=False)
         edit_frame.pack_propagate(False)
 
-        ctk.CTkLabel(edit_frame, text="Edición Rápida", font=ctk.CTkFont(weight="bold", size=14)).pack(anchor="w", padx=15, pady=15)
+        ctk.CTkLabel(edit_frame, text="Edición Rápida y Selectiva", font=ctk.CTkFont(weight="bold", size=14)).pack(anchor="w", padx=15, pady=15)
 
-        ctk.CTkLabel(edit_frame, text="Área Académica:").pack(anchor="w", padx=15, pady=(5, 0))
-        self.combo_area_edit = ctk.CTkComboBox(edit_frame, values=AREAS_UTN, width=240)
+        # Interruptor 1: Área Académica
+        self.var_aplicar_area = ctk.BooleanVar(value=True)
+        self.chk_area = ctk.CTkCheckBox(edit_frame, text="Actualizar Área Académica", variable=self.var_aplicar_area, command=self.toggle_estado_area)
+        self.chk_area.pack(anchor="w", padx=15, pady=(5, 0))
+
+        self.combo_area_edit = ctk.CTkComboBox(edit_frame, values=AREAS_UTN, width=260)
         self.combo_area_edit.pack(anchor="w", padx=15, pady=(5, 15))
 
-        ctk.CTkLabel(edit_frame, text="¿Es Sindicalizado?:").pack(anchor="w", padx=15, pady=(5, 0))
-        self.combo_sind_edit = ctk.CTkComboBox(edit_frame, values=["Sí (Sindicalizado)", "No (Confianza/Externo)"], width=240)
+        # Interruptor 2: Estatus Sindical
+        self.var_aplicar_sind = ctk.BooleanVar(value=False)
+        self.chk_sind = ctk.CTkCheckBox(edit_frame, text="Actualizar Estatus Sindical", variable=self.var_aplicar_sind, command=self.toggle_estado_sind)
+        self.chk_sind.pack(anchor="w", padx=15, pady=(5, 0))
+
+        self.combo_sind_edit = ctk.CTkComboBox(edit_frame, values=["Sí (Sindicalizado)", "No (Confianza/Externo)"], width=260)
         self.combo_sind_edit.pack(anchor="w", padx=15, pady=(5, 20))
+        self.combo_sind_edit.configure(state="disabled")
 
         self.cargar_tabla_maestros_cfg()
+
+    def toggle_estado_area(self):
+        if self.var_aplicar_area.get():
+            self.combo_area_edit.configure(state="normal")
+        else:
+            self.combo_area_edit.configure(state="disabled")
+
+    def toggle_estado_sind(self):
+        if self.var_aplicar_sind.get():
+            self.combo_sind_edit.configure(state="normal")
+        else:
+            self.combo_sind_edit.configure(state="disabled")
 
     def cargar_tabla_maestros_cfg(self, *args):
         filtro = self.entry_buscar_areas.get().strip() if hasattr(self, 'entry_buscar_areas') else ""
@@ -121,18 +140,31 @@ class VistaConfiguracion(ctk.CTkFrame):
             messagebox.showwarning("Atención", "Seleccione al menos un docente en la tabla.")
             return
 
-        nueva_area = self.combo_area_edit.get()
-        sind_val = 1 if "Sí" in self.combo_sind_edit.get() else 0
+        actualizar_a = self.var_aplicar_area.get()
+        actualizar_s = self.var_aplicar_sind.get()
+
+        if not actualizar_a and not actualizar_s:
+            messagebox.showwarning("Atención", "Debe activar al menos un interruptor (Área o Sindicalización) para aplicar cambios.")
+            return
+
+        nueva_area = self.combo_area_edit.get() if actualizar_a else None
+        sind_val = (1 if "Sí" in self.combo_sind_edit.get() else 0) if actualizar_s else None
 
         try:
             conn = obtener_conexion()
             cursor = conn.cursor()
             for sel in sels:
                 id_m = self.tabla_maestros_cfg.item(sel)['values'][0]
-                cursor.execute("UPDATE maestros SET area = ?, sindicalizado = ? WHERE id = ?", (nueva_area, sind_val, id_m))
+                if actualizar_a and actualizar_s:
+                    cursor.execute("UPDATE maestros SET area = ?, sindicalizado = ? WHERE id = ?", (nueva_area, sind_val, id_m))
+                elif actualizar_a:
+                    cursor.execute("UPDATE maestros SET area = ? WHERE id = ?", (nueva_area, id_m))
+                elif actualizar_s:
+                    cursor.execute("UPDATE maestros SET sindicalizado = ? WHERE id = ?", (sind_val, id_m))
+            
             conn.commit()
             conn.close()
-            messagebox.showinfo("Éxito", f"Actualización aplicada a {len(sels)} docente(s).")
+            messagebox.showinfo("Éxito", f"Actualización selectiva aplicada correctamente a {len(sels)} docente(s).")
             self.cargar_tabla_maestros_cfg()
         except Exception as e:
             messagebox.showerror("Error", f"No se pudo guardar:\n{str(e)}")
@@ -149,7 +181,6 @@ class VistaConfiguracion(ctk.CTkFrame):
         main_cont = ctk.CTkFrame(frame, fg_color="transparent")
         main_cont.pack(fill="both", expand=True, padx=10, pady=10)
 
-        # Izquierda: Listas creadas
         left_f = ctk.CTkFrame(main_cont, width=280)
         left_f.pack(side="left", fill="both", expand=False, padx=(0, 10))
         left_f.pack_propagate(False)
@@ -169,7 +200,6 @@ class VistaConfiguracion(ctk.CTkFrame):
         self.tabla_listas.pack(fill="both", expand=True, padx=10, pady=10)
         self.tabla_listas.bind("<<TreeviewSelect>>", self.cargar_miembros_lista)
 
-        # Derecha: Integrantes con buscapersonas en ambos lados
         right_f = ctk.CTkFrame(main_cont)
         right_f.pack(side="right", fill="both", expand=True)
 
@@ -179,7 +209,6 @@ class VistaConfiguracion(ctk.CTkFrame):
         miembros_cont = ctk.CTkFrame(right_f, fg_color="transparent")
         miembros_cont.pack(fill="both", expand=True, padx=15, pady=(0, 15))
 
-        # Columna Izquierda (Miembros actuales)
         miembros_sub = ctk.CTkFrame(miembros_cont)
         miembros_sub.pack(side="left", fill="both", expand=True, padx=(0, 10))
         
@@ -197,7 +226,6 @@ class VistaConfiguracion(ctk.CTkFrame):
 
         ctk.CTkButton(miembros_sub, text="🗑️ Quitar de la Lista", fg_color="#DC2626", hover_color="#B91C1C", command=self.quitar_docente_lista).pack(anchor="e", padx=10, pady=5)
 
-        # Columna Derecha (Docentes disponibles)
         disp_sub = ctk.CTkFrame(miembros_cont)
         disp_sub.pack(side="right", fill="both", expand=True, padx=(10, 0))
 
@@ -213,7 +241,7 @@ class VistaConfiguracion(ctk.CTkFrame):
         self.tabla_disponibles.column("nombre", width=200, anchor="w")
         self.tabla_disponibles.pack(fill="both", expand=True, padx=10, pady=5)
 
-        ctk.CTkButton(disp_sub, text="➕ Agregar Seleccionados", fg_color="#10B981", hover_color="#059669", command=self.agregar_docentes_lista).pack(anchor="e", padx=10, pady=5)
+        ctk.CTkButton(disp_sub, text="➕ Agregar Seleccionados", fg_color="#10B981", hover_color="#0F766E", command=self.agregar_docentes_lista).pack(anchor="e", padx=10, pady=5)
 
         self.lista_seleccionada_id = None
         self.cargar_listas_personalizadas()
@@ -268,7 +296,6 @@ class VistaConfiguracion(ctk.CTkFrame):
             conn = obtener_conexion()
             cursor = conn.cursor()
             
-            # Miembros filtrados por búsqueda
             query_m = """
                 SELECT m.id, m.nombre FROM maestros m
                 JOIN detalle_lista_maestros d ON m.id = d.id_maestro
@@ -284,7 +311,6 @@ class VistaConfiguracion(ctk.CTkFrame):
             for row in cursor.fetchall():
                 self.tabla_miembros.insert("", "end", values=(row[0], row[1]))
 
-            # Disponibles filtrados por búsqueda
             query_d = """
                 SELECT id, nombre FROM maestros
                 WHERE id NOT IN (SELECT id_maestro FROM detalle_lista_maestros WHERE id_lista = ?)
