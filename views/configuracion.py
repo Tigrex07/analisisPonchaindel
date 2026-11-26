@@ -41,7 +41,7 @@ class VistaConfiguracion(ctk.CTkFrame):
         top_frame = ctk.CTkFrame(frame, fg_color="transparent")
         top_frame.pack(fill="x", padx=10, pady=10)
 
-        self.entry_buscar_areas = ctk.CTkEntry(top_frame, placeholder_text="Buscar docente por nombre o ID...", width=300)
+        self.entry_buscar_areas = ctk.CTkEntry(top_frame, placeholder_text="Buscar por ID de empleado...", width=300)
         self.entry_buscar_areas.pack(side="left", padx=(0, 10))
         self.entry_buscar_areas.bind("<KeyRelease>", self.cargar_tabla_maestros_cfg)
 
@@ -54,16 +54,16 @@ class VistaConfiguracion(ctk.CTkFrame):
         tabla_frame = ctk.CTkFrame(main_cont)
         tabla_frame.pack(side="left", fill="both", expand=True, padx=(0, 10))
 
-        columnas = ("id", "nombre", "area", "sindicalizado")
+        columnas = ("id", "identificador", "area", "sindicalizado")
         self.tabla_maestros_cfg = ttk.Treeview(tabla_frame, columns=columnas, show="headings", height=14, selectmode="extended")
         self.tabla_maestros_cfg.heading("id", text="ID")
-        self.tabla_maestros_cfg.heading("nombre", text="Nombre Real del Docente")
+        self.tabla_maestros_cfg.heading("identificador", text="Identificador de Empleado")
         self.tabla_maestros_cfg.heading("area", text="Área UTN")
         self.tabla_maestros_cfg.heading("sindicalizado", text="Sindicalizado")
 
         self.tabla_maestros_cfg.column("id", width=60, anchor="center")
-        self.tabla_maestros_cfg.column("nombre", width=280, anchor="w")
-        self.tabla_maestros_cfg.column("area", width=200, anchor="center")
+        self.tabla_maestros_cfg.column("identificador", width=260, anchor="w")
+        self.tabla_maestros_cfg.column("area", width=220, anchor="center")
         self.tabla_maestros_cfg.column("sindicalizado", width=100, anchor="center")
 
         scroll = ttk.Scrollbar(tabla_frame, orient="vertical", command=self.tabla_maestros_cfg.yview)
@@ -118,18 +118,19 @@ class VistaConfiguracion(ctk.CTkFrame):
             cursor = conn.cursor()
             if filtro:
                 cursor.execute("""
-                    SELECT id, nombre, area, sindicalizado 
+                    SELECT id, area, sindicalizado 
                     FROM maestros 
-                    WHERE nombre LIKE ? OR CAST(id AS TEXT) LIKE ?
+                    WHERE CAST(id AS TEXT) LIKE ? OR ('Docente ID #' || CAST(id AS TEXT)) LIKE ?
                     ORDER BY id ASC
                 """, (f"%{filtro}%", f"%{filtro}%"))
             else:
-                cursor.execute("SELECT id, nombre, area, sindicalizado FROM maestros ORDER BY id ASC")
+                cursor.execute("SELECT id, area, sindicalizado FROM maestros ORDER BY id ASC")
 
             for row in cursor.fetchall():
-                id_m, nombre, area, sind = row
+                id_m, area, sind = row
+                identificador = f"Docente ID #{id_m}"
                 sind_txt = "Sí" if sind == 1 else "No"
-                self.tabla_maestros_cfg.insert("", "end", values=(id_m, nombre, area or "Sin Área", sind_txt))
+                self.tabla_maestros_cfg.insert("", "end", values=(id_m, identificador, area or "Sin Área", sind_txt))
             conn.close()
         except Exception as e:
             print("Error cargando config maestros:", e)
@@ -137,7 +138,7 @@ class VistaConfiguracion(ctk.CTkFrame):
     def guardar_cambios_maestro(self):
         sels = self.tabla_maestros_cfg.selection()
         if not sels:
-            messagebox.showwarning("Atención", "Seleccione al menos un docente en la tabla.")
+            messagebox.showwarning("Atención", "Seleccione al menos un empleado por su ID en la tabla.")
             return
 
         actualizar_a = self.var_aplicar_area.get()
@@ -164,7 +165,7 @@ class VistaConfiguracion(ctk.CTkFrame):
             
             conn.commit()
             conn.close()
-            messagebox.showinfo("Éxito", f"Actualización selectiva aplicada correctamente a {len(sels)} docente(s).")
+            messagebox.showinfo("Éxito", f"Actualización selectiva aplicada correctamente a {len(sels)} empleado(s).")
             self.cargar_tabla_maestros_cfg()
         except Exception as e:
             messagebox.showerror("Error", f"No se pudo guardar:\n{str(e)}")
@@ -212,16 +213,16 @@ class VistaConfiguracion(ctk.CTkFrame):
         miembros_sub = ctk.CTkFrame(miembros_cont)
         miembros_sub.pack(side="left", fill="both", expand=True, padx=(0, 10))
         
-        ctk.CTkLabel(miembros_sub, text="Docentes en esta Lista:", font=ctk.CTkFont(weight="bold")).pack(anchor="w", padx=10, pady=5)
-        self.entry_buscar_miembros = ctk.CTkEntry(miembros_sub, placeholder_text="Filtrar miembros...")
+        ctk.CTkLabel(miembros_sub, text="Empleados en esta Lista:", font=ctk.CTkFont(weight="bold")).pack(anchor="w", padx=10, pady=5)
+        self.entry_buscar_miembros = ctk.CTkEntry(miembros_sub, placeholder_text="Filtrar por ID...")
         self.entry_buscar_miembros.pack(fill="x", padx=10, pady=(0, 5))
         self.entry_buscar_miembros.bind("<KeyRelease>", self.cargar_miembros_lista)
 
-        self.tabla_miembros = ttk.Treeview(miembros_sub, columns=("id", "nombre"), show="headings", height=9)
+        self.tabla_miembros = ttk.Treeview(miembros_sub, columns=("id", "identificador"), show="headings", height=9)
         self.tabla_miembros.heading("id", text="ID")
-        self.tabla_miembros.heading("nombre", text="Nombre del Docente")
-        self.tabla_miembros.column("id", width=50, anchor="center")
-        self.tabla_miembros.column("nombre", width=200, anchor="w")
+        self.tabla_miembros.heading("identificador", text="Identificador")
+        self.tabla_miembros.column("id", width=60, anchor="center")
+        self.tabla_miembros.column("identificador", width=190, anchor="w")
         self.tabla_miembros.pack(fill="both", expand=True, padx=10, pady=5)
 
         ctk.CTkButton(miembros_sub, text="🗑️ Quitar de la Lista", fg_color="#DC2626", hover_color="#B91C1C", command=self.quitar_docente_lista).pack(anchor="e", padx=10, pady=5)
@@ -229,16 +230,16 @@ class VistaConfiguracion(ctk.CTkFrame):
         disp_sub = ctk.CTkFrame(miembros_cont)
         disp_sub.pack(side="right", fill="both", expand=True, padx=(10, 0))
 
-        ctk.CTkLabel(disp_sub, text="Docentes Disponibles:", font=ctk.CTkFont(weight="bold")).pack(anchor="w", padx=10, pady=5)
-        self.entry_buscar_disponibles = ctk.CTkEntry(disp_sub, placeholder_text="Filtrar disponibles...")
+        ctk.CTkLabel(disp_sub, text="Empleados Disponibles:", font=ctk.CTkFont(weight="bold")).pack(anchor="w", padx=10, pady=5)
+        self.entry_buscar_disponibles = ctk.CTkEntry(disp_sub, placeholder_text="Filtrar por ID...")
         self.entry_buscar_disponibles.pack(fill="x", padx=10, pady=(0, 5))
         self.entry_buscar_disponibles.bind("<KeyRelease>", self.cargar_miembros_lista)
 
-        self.tabla_disponibles = ttk.Treeview(disp_sub, columns=("id", "nombre"), show="headings", height=9, selectmode="extended")
+        self.tabla_disponibles = ttk.Treeview(disp_sub, columns=("id", "identificador"), show="headings", height=9, selectmode="extended")
         self.tabla_disponibles.heading("id", text="ID")
-        self.tabla_disponibles.heading("nombre", text="Nombre del Docente")
-        self.tabla_disponibles.column("id", width=50, anchor="center")
-        self.tabla_disponibles.column("nombre", width=200, anchor="w")
+        self.tabla_disponibles.heading("identificador", text="Identificador")
+        self.tabla_disponibles.column("id", width=60, anchor="center")
+        self.tabla_disponibles.column("identificador", width=190, anchor="w")
         self.tabla_disponibles.pack(fill="both", expand=True, padx=10, pady=5)
 
         ctk.CTkButton(disp_sub, text="➕ Agregar Seleccionados", fg_color="#10B981", hover_color="#0F766E", command=self.agregar_docentes_lista).pack(anchor="e", padx=10, pady=5)
@@ -297,33 +298,35 @@ class VistaConfiguracion(ctk.CTkFrame):
             cursor = conn.cursor()
             
             query_m = """
-                SELECT m.id, m.nombre FROM maestros m
+                SELECT m.id FROM maestros m
                 JOIN detalle_lista_maestros d ON m.id = d.id_maestro
                 WHERE d.id_lista = ?
             """
             params_m = [self.lista_seleccionada_id]
             if filtro_miembros:
-                query_m += " AND (m.nombre LIKE ? OR CAST(m.id AS TEXT) LIKE ?)"
+                query_m += " AND (CAST(m.id AS TEXT) LIKE ? OR ('Docente ID #' || CAST(m.id AS TEXT)) LIKE ?)"
                 params_m.extend([f"%{filtro_miembros}%", f"%{filtro_miembros}%"])
             query_m += " ORDER BY m.id ASC"
 
             cursor.execute(query_m, params_m)
             for row in cursor.fetchall():
-                self.tabla_miembros.insert("", "end", values=(row[0], row[1]))
+                id_m = row[0]
+                self.tabla_miembros.insert("", "end", values=(id_m, f"Docente ID #{id_m}"))
 
             query_d = """
-                SELECT id, nombre FROM maestros
+                SELECT id FROM maestros
                 WHERE id NOT IN (SELECT id_maestro FROM detalle_lista_maestros WHERE id_lista = ?)
             """
             params_d = [self.lista_seleccionada_id]
             if filtro_disp:
-                query_d += " AND (nombre LIKE ? OR CAST(id AS TEXT) LIKE ?)"
+                query_d += " AND (CAST(id AS TEXT) LIKE ? OR ('Docente ID #' || CAST(id AS TEXT)) LIKE ?)"
                 params_d.extend([f"%{filtro_disp}%", f"%{filtro_disp}%"])
             query_d += " ORDER BY id ASC"
 
             cursor.execute(query_d, params_d)
             for row in cursor.fetchall():
-                self.tabla_disponibles.insert("", "end", values=(row[0], row[1]))
+                id_d = row[0]
+                self.tabla_disponibles.insert("", "end", values=(id_d, f"Docente ID #{id_d}"))
 
             conn.close()
         except Exception as e:
@@ -335,7 +338,7 @@ class VistaConfiguracion(ctk.CTkFrame):
             return
         sels = self.tabla_disponibles.selection()
         if not sels:
-            messagebox.showwarning("Atención", "Seleccione al menos un docente disponible.")
+            messagebox.showwarning("Atención", "Seleccione al menos un empleado disponible.")
             return
 
         try:
@@ -355,7 +358,7 @@ class VistaConfiguracion(ctk.CTkFrame):
             return
         sel = self.tabla_miembros.selection()
         if not sel:
-            messagebox.showwarning("Atención", "Seleccione un docente de la lista para quitar.")
+            messagebox.showwarning("Atención", "Seleccione un empleado de la lista para quitar.")
             return
         id_m = self.tabla_miembros.item(sel[0])['values'][0]
 

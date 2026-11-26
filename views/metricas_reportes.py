@@ -77,7 +77,7 @@ class VistaMetricasReportes(ctk.CTkFrame):
         ctk.CTkLabel(top_om_frame, text="⚠️ Registro de Omisiones (Ponchadas Incompletas)", font=ctk.CTkFont(weight="bold", size=13)).pack(side="left")
 
         self.seg_vista_omisiones = ctk.CTkSegmentedButton(
-            top_om_frame, values=["📁 Agrupado por Día", "👤 Agrupado por Persona"],
+            top_om_frame, values=["📁 Agrupado por Día", "🆔 Agrupado por ID"],
             command=self.cambiar_vista_omisiones
         )
         self.seg_vista_omisiones.pack(side="right")
@@ -86,7 +86,7 @@ class VistaMetricasReportes(ctk.CTkFrame):
         search_om_frame = ctk.CTkFrame(right_col, fg_color="transparent")
         search_om_frame.pack(fill="x", padx=15, pady=(0, 8))
 
-        self.entry_buscar_omisiones = ctk.CTkEntry(search_om_frame, placeholder_text="🔍 Filtrar por fecha, nombre o tipo de omisión...")
+        self.entry_buscar_omisiones = ctk.CTkEntry(search_om_frame, placeholder_text="🔍 Filtrar por fecha, ID o tipo de omisión...")
         self.entry_buscar_omisiones.pack(fill="x", expand=True)
         self.entry_buscar_omisiones.bind("<KeyRelease>", lambda e: self.poblar_arbol_omisiones())
 
@@ -100,8 +100,8 @@ class VistaMetricasReportes(ctk.CTkFrame):
         style.map('Treeview', background=[('selected', '#2563EB')])
 
         self.tabla_omisiones = ttk.Treeview(tabla_omisiones_cont, columns=("col1", "col2"), show="tree headings", height=12)
-        self.tabla_omisiones.heading("#0", text="📂 Carpeta / Detalle Principal")
-        self.tabla_omisiones.heading("col1", text="Fecha / ID")
+        self.tabla_omisiones.heading("#0", text="📂 Carpeta / Identificador")
+        self.tabla_omisiones.heading("col1", text="Fecha")
         self.tabla_omisiones.heading("col2", text="Tipo de Omisión")
         
         self.tabla_omisiones.column("#0", width=220, anchor="w")
@@ -146,7 +146,7 @@ class VistaMetricasReportes(ctk.CTkFrame):
             self.lbl_card_retardos.configure(text=str(total_retardos))
 
             query_omisiones = """
-                SELECT p.fecha, m.nombre, 
+                SELECT p.fecha, m.id as id_docente,
                        CASE WHEN p.tipo = 'ENTRADA' THEN 'Solo Entró' ELSE 'Solo Salió' END as incidencia
                 FROM ponchadas p
                 JOIN maestros m ON p.idMaestro = m.id
@@ -159,9 +159,15 @@ class VistaMetricasReportes(ctk.CTkFrame):
                         SELECT 1 FROM ponchadas p2 WHERE p2.idMaestro = p.idMaestro AND p2.fecha = p.fecha AND p2.tipo = 'ENTRADA'
                     ))
                 )
-                ORDER BY p.fecha DESC, m.nombre ASC
+                ORDER BY p.fecha DESC, m.id ASC
             """
-            self.df_omisiones_cache = pd.read_sql_query(query_omisiones, conn)
+            df_raw = pd.read_sql_query(query_omisiones, conn)
+            if not df_raw.empty:
+                df_raw["identificador"] = df_raw["id_docente"].apply(lambda x: f"Docente ID #{x}")
+            else:
+                df_raw["identificador"] = pd.Series(dtype="str")
+
+            self.df_omisiones_cache = df_raw
             self.lbl_card_omisiones.configure(text=str(len(self.df_omisiones_cache)))
 
             self.poblar_arbol_omisiones()
@@ -233,7 +239,8 @@ class VistaMetricasReportes(ctk.CTkFrame):
         if filtro:
             mask = (
                 df_filtrado['fecha'].astype(str).str.lower().str.contains(filtro) |
-                df_filtrado['nombre'].astype(str).str.lower().str.contains(filtro) |
+                df_filtrado['identificador'].astype(str).str.lower().str.contains(filtro) |
+                df_filtrado['id_docente'].astype(str).str.lower().str.contains(filtro) |
                 df_filtrado['incidencia'].astype(str).str.lower().str.contains(filtro)
             )
             df_filtrado = df_filtrado[mask]
@@ -245,11 +252,11 @@ class VistaMetricasReportes(ctk.CTkFrame):
             for fecha, grupo in grupos:
                 parent = self.tabla_omisiones.insert("", "end", text=f"📅 Fecha: {fecha} ({len(grupo)} incidencias)", values=("", ""))
                 for _, row in grupo.iterrows():
-                    self.tabla_omisiones.insert(parent, "end", text=f"   👤 {row['nombre']}", values=(str(row['fecha']), row['incidencia']))
+                    self.tabla_omisiones.insert(parent, "end", text=f"   🆔 {row['identificador']}", values=(str(row['fecha']), row['incidencia']))
         else:
-            grupos = df_filtrado.groupby('nombre')
-            for nombre, grupo in grupos:
-                parent = self.tabla_omisiones.insert("", "end", text=f"👤 Docente: {nombre} ({len(grupo)} incidencias)", values=("", ""))
+            grupos = df_filtrado.groupby('identificador')
+            for identificador, grupo in grupos:
+                parent = self.tabla_omisiones.insert("", "end", text=f"🆔 {identificador} ({len(grupo)} incidencias)", values=("", ""))
                 for _, row in grupo.iterrows():
                     self.tabla_omisiones.insert(parent, "end", text=f"   📅 {row['fecha']}", values=(str(row['fecha']), row['incidencia']))
 
@@ -260,7 +267,7 @@ class VistaMetricasReportes(ctk.CTkFrame):
             initialfile="Concentrado_Sindicalizados.xlsx"
         )
         if file_path:
-            exito = exportar_sindicalizados(file_path) # Vinculado correctamente a la función de sindicalizados
+            exito = exportar_sindicalizados(file_path)
             if exito:
                 messagebox.showinfo("Éxito", f"Reporte de Sindicalizados exportado correctamente en:\n{file_path}")
             else:
@@ -273,7 +280,7 @@ class VistaMetricasReportes(ctk.CTkFrame):
             initialfile="Estadisticas_Incidencias_Areas_UTN.xlsx"
         )
         if file_path:
-            exito = exportar_por_areas(file_path) # Vinculado correctamente a la función por áreas
+            exito = exportar_por_areas(file_path)
             if exito:
                 messagebox.showinfo("Éxito", f"Reporte por Áreas UTN exportado correctamente en:\n{file_path}")
             else:
@@ -286,7 +293,7 @@ class VistaMetricasReportes(ctk.CTkFrame):
             initialfile="Listas_Personalizadas_UTN.xlsx"
         )
         if file_path:
-            exito = exportar_listas_personalizadas(file_path) # Vinculado correctamente a la función de listas personalizadas
+            exito = exportar_listas_personalizadas(file_path)
             if exito:
                 messagebox.showinfo("Éxito", f"Reporte de Listas Personalizadas exportado correctamente en:\n{file_path}")
             else:

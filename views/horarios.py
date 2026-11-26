@@ -19,25 +19,25 @@ class VistaHorarios(ctk.CTkFrame):
         main_container = ctk.CTkFrame(self, fg_color="transparent")
         main_container.pack(fill="both", expand=True, padx=15, pady=(0, 15))
 
-        # --- PANEL IZQUIERDO: Lista de Docentes (Nombres reales + Búsqueda + Multiselección) ---
+        # --- PANEL IZQUIERDO: Identificadores de Empleados + Búsqueda + Multiselección ---
         left_frame = ctk.CTkFrame(main_container, width=320)
         left_frame.pack(side="left", fill="both", expand=False, padx=(0, 10))
         left_frame.pack_propagate(False)
 
-        ctk.CTkLabel(left_frame, text="Seleccione Docente(s) (Ctrl+Click)", font=ctk.CTkFont(weight="bold", size=11)).pack(anchor="w", padx=10, pady=10)
+        ctk.CTkLabel(left_frame, text="Seleccione Empleado(s) por ID (Ctrl+Click)", font=ctk.CTkFont(weight="bold", size=11)).pack(anchor="w", padx=10, pady=10)
         
-        self.entry_buscar_docente = ctk.CTkEntry(left_frame, placeholder_text="Buscar por nombre o ID...")
+        self.entry_buscar_docente = ctk.CTkEntry(left_frame, placeholder_text="Buscar por ID...")
         self.entry_buscar_docente.pack(fill="x", padx=10, pady=(0, 10))
         self.entry_buscar_docente.bind("<KeyRelease>", self.cargar_maestros)
 
         doc_container = ctk.CTkFrame(left_frame, fg_color="transparent")
         doc_container.pack(fill="both", expand=True, padx=10, pady=(0, 10))
 
-        self.tabla_docentes = ttk.Treeview(doc_container, columns=("id", "nombre"), show="headings", height=15, selectmode="extended")
+        self.tabla_docentes = ttk.Treeview(doc_container, columns=("id", "identificador"), show="headings", height=15, selectmode="extended")
         self.tabla_docentes.heading("id", text="ID")
-        self.tabla_docentes.heading("nombre", text="Nombre del Docente")
-        self.tabla_docentes.column("id", width=50, anchor="center")
-        self.tabla_docentes.column("nombre", width=230, anchor="w")
+        self.tabla_docentes.heading("identificador", text="Identificador")
+        self.tabla_docentes.column("id", width=60, anchor="center")
+        self.tabla_docentes.column("identificador", width=220, anchor="w")
 
         scroll_doc = ttk.Scrollbar(doc_container, orient="vertical", command=self.tabla_docentes.yview)
         self.tabla_docentes.configure(yscrollcommand=scroll_doc.set)
@@ -50,7 +50,7 @@ class VistaHorarios(ctk.CTkFrame):
         right_frame = ctk.CTkFrame(main_container)
         right_frame.pack(side="right", fill="both", expand=True, padx=(10, 0))
 
-        self.lbl_titulo_horarios = ctk.CTkLabel(right_frame, text="Seleccione uno o varios docentes para asignar horarios", font=ctk.CTkFont(weight="bold", size=15))
+        self.lbl_titulo_horarios = ctk.CTkLabel(right_frame, text="Seleccione uno o varios empleados para asignar horarios", font=ctk.CTkFont(weight="bold", size=15))
         self.lbl_titulo_horarios.pack(anchor="w", padx=15, pady=15)
 
         # Formulario para agregar horario individual
@@ -127,13 +127,16 @@ class VistaHorarios(ctk.CTkFrame):
             conn = obtener_conexion()
             cursor = conn.cursor()
             if filtro:
-                cursor.execute("SELECT id, nombre FROM maestros WHERE nombre LIKE ? OR CAST(id AS TEXT) LIKE ? ORDER BY id ASC", (f"%{filtro}%", f"%{filtro}%"))
+                cursor.execute(
+                    "SELECT id FROM maestros WHERE CAST(id AS TEXT) LIKE ? OR ('Docente ID #' || CAST(id AS TEXT)) LIKE ? ORDER BY id ASC",
+                    (f"%{filtro}%", f"%{filtro}%")
+                )
             else:
-                cursor.execute("SELECT id, nombre FROM maestros ORDER BY id ASC")
+                cursor.execute("SELECT id FROM maestros ORDER BY id ASC")
 
             for row in cursor.fetchall():
-                id_docente, nombre = row
-                self.tabla_docentes.insert("", "end", values=(id_docente, nombre))
+                id_docente = row[0]
+                self.tabla_docentes.insert("", "end", values=(id_docente, f"Docente ID #{id_docente}"))
             conn.close()
         except Exception as e:
             print("Error cargando maestros:", e)
@@ -142,7 +145,7 @@ class VistaHorarios(ctk.CTkFrame):
         selecciones = self.tabla_docentes.selection()
         if not selecciones:
             self.ids_maestros_seleccionados = []
-            self.lbl_titulo_horarios.configure(text="Seleccione uno o varios docentes para asignar horarios")
+            self.lbl_titulo_horarios.configure(text="Seleccione uno o varios empleados para asignar horarios")
             self.btn_agregar_horario.configure(state="disabled")
             self.btn_lv.configure(state="disabled")
             self.btn_ls.configure(state="disabled")
@@ -154,11 +157,10 @@ class VistaHorarios(ctk.CTkFrame):
         
         if len(self.ids_maestros_seleccionados) == 1:
             id_unico = self.ids_maestros_seleccionados[0]
-            nombre_unico = self.tabla_docentes.item(selecciones[0])['values'][1]
-            self.lbl_titulo_horarios.configure(text=f"Horarios para: {nombre_unico}")
+            self.lbl_titulo_horarios.configure(text=f"Horarios para: Docente ID #{id_unico}")
             self.cargar_horarios_docente(id_unico)
         else:
-            self.lbl_titulo_horarios.configure(text=f"⚡ Asignación Masiva a {len(self.ids_maestros_seleccionados)} docentes seleccionados")
+            self.lbl_titulo_horarios.configure(text=f"⚡ Asignación Masiva a {len(self.ids_maestros_seleccionados)} empleados seleccionados")
             for item in self.tabla_horarios.get_children():
                 self.tabla_horarios.delete(item)
 
@@ -194,7 +196,7 @@ class VistaHorarios(ctk.CTkFrame):
 
     def guardar_horario(self):
         if not self.ids_maestros_seleccionados:
-            messagebox.showwarning("Atención", "Seleccione al menos un docente.")
+            messagebox.showwarning("Atención", "Seleccione al menos un empleado.")
             return
 
         dia = self.combo_dia.get()
@@ -217,7 +219,7 @@ class VistaHorarios(ctk.CTkFrame):
             conn.commit()
             conn.close()
 
-            messagebox.showinfo("Éxito", f"Horario para el día {dia} asignado a {len(self.ids_maestros_seleccionados)} docente(s).")
+            messagebox.showinfo("Éxito", f"Horario para el día {dia} asignado a {len(self.ids_maestros_seleccionados)} empleado(s).")
             if len(self.ids_maestros_seleccionados) == 1:
                 self.cargar_horarios_docente(self.ids_maestros_seleccionados[0])
             self.entry_entrada.delete(0, 'end')
@@ -227,7 +229,7 @@ class VistaHorarios(ctk.CTkFrame):
 
     def aplicar_a_rango(self, dias_rango):
         if not self.ids_maestros_seleccionados:
-            messagebox.showwarning("Atención", "Seleccione al menos un docente.")
+            messagebox.showwarning("Atención", "Seleccione al menos un empleado.")
             return
 
         entrada = self.entry_entrada.get().strip() or "08:00:00"
@@ -250,7 +252,7 @@ class VistaHorarios(ctk.CTkFrame):
             conn.commit()
             conn.close()
 
-            messagebox.showinfo("Éxito", f"Bloque de horarios aplicado correctamente a {len(self.ids_maestros_seleccionados)} docente(s).")
+            messagebox.showinfo("Éxito", f"Bloque de horarios aplicado correctamente a {len(self.ids_maestros_seleccionados)} empleado(s).")
             if len(self.ids_maestros_seleccionados) == 1:
                 self.cargar_horarios_docente(self.ids_maestros_seleccionados[0])
             self.entry_entrada.delete(0, 'end')
